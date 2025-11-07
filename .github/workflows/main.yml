@@ -1,0 +1,67 @@
+name: 📥 yt-dlp Download and Commit
+
+# ワークフローを手動で実行できるようにする (Actionsタブから)
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: 'ダウンロードする動画のURL'
+        required: true
+      yt_dlp_args:
+        description: 'yt-dlpのオプション (例: -f bestaudio -x --audio-format mp3)'
+        required: false
+        default: '' # デフォルトはオプションなし (動画をそのままダウンロード)
+      output_dir:
+        description: '保存先ディレクトリ (リポジトリのルートからの相対パス)'
+        required: false
+        default: 'downloads' # 'downloads' フォルダに保存
+
+jobs:
+  download-and-commit:
+    runs-on: ubuntu-latest
+
+    # ワークフローがリポジトリに書き込む(pushする)権限を与える
+    permissions:
+      contents: write
+
+    steps:
+      - name: 1. Checkout repository
+        # 既存のリポジトリのコードをチェックアウトする
+        uses: actions/checkout@v4
+
+      - name: 2. Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: 3. Install yt-dlp
+        run: |
+          python -m pip install --upgrade pip
+          pip install yt-dlp
+
+      - name: 4. Create output directory
+        run: mkdir -p ${{ github.event.inputs.output_dir }}
+
+      - name: 5. Run yt-dlp
+        run: |
+          # 指定されたURLとオプションでダウンロードを実行
+          # -P オプションで保存先ディレクトリを指定
+          yt-dlp -P ${{ github.event.inputs.output_dir }} ${{ github.event.inputs.yt_dlp_args }} ${{ github.event.inputs.video_url }}
+
+      - name: 6. Configure Git
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: 7. Add, Commit, and Push
+        run: |
+          git add ${{ github.event.inputs.output_dir }}/*
+          
+          # 差分があるか確認 (差分がなければコミットもプッシュもしない)
+          if git diff --staged --quiet; then
+            echo "ℹ️ No changes to commit."
+          else
+            echo "✅ Committing new files..."
+            git commit -m "Bot: Add new files from yt-dlp"
+            git push
+          fi
